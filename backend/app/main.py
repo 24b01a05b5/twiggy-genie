@@ -1,5 +1,6 @@
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from .data_loader import (
     restaurants,
@@ -10,73 +11,113 @@ from .data_loader import (
 
 from .database import init_db
 from .auth import router as auth_router
+from .commerce import router as commerce_router
+from .agent import router as agent_router
 
 
-# Initialize FastAPI application
+# FastAPI application
+
 app = FastAPI(
     title="Twiggy Genie API",
-    description="MCP-powered intelligent food ordering platform",
-    version="0.1.0"
+    description="AI-powered food ordering platform over MCP",
+    version="1.0.0"
+)
+
+
+# CORS configuration
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
 )
 
 
 # Initialize database
+
 init_db()
 
 
-# Register authentication endpoints
+# Register API routers
+
 app.include_router(auth_router)
+app.include_router(commerce_router)
+app.include_router(agent_router)
 
 
-# Home endpoint
-@app.get("/", tags=["System"])
-def home():
+# Root endpoint
+
+@app.get("/")
+def root():
+
     return {
-        "name": "Twiggy Genie",
-        "message": "Your AI-powered food ordering assistant",
-        "status": "running"
+        "name": "Twiggy Genie API",
+        "version": "1.0.0",
+        "status": "running",
+        "message": "Welcome to Twiggy Genie",
+        "docs": "/docs"
     }
 
 
-# Health check endpoint
-@app.get("/api/health", tags=["System"])
-def health_check():
+# Health check
+
+@app.get("/health")
+def health():
+
     return {
-        "status": "healthy",
-        "service": "twiggy-genie"
+        "status": "healthy"
     }
 
 
 # Dataset statistics
-@app.get("/api/stats", tags=["System"])
-def dataset_stats():
+
+@app.get("/api/stats")
+def get_stats():
+
+    cities = sorted({
+        restaurant["city"]
+        for restaurant in restaurants
+    })
+
     return {
         "restaurants": len(restaurants),
         "dishes": len(dishes),
-        "cities": sorted({
-            r["city"] for r in restaurants
-        })
+        "cities": cities,
+        "total_cities": len(cities)
     }
 
 
-# Restaurant search endpoint
-@app.get("/api/restaurants", tags=["Commerce"])
+# Search restaurants
+
+@app.get("/api/restaurants")
 def search_restaurants(
     city: str | None = None,
     cuisine: str | None = None,
     min_rating: float = 0,
     open_only: bool = True
 ):
+
     results = []
 
     for restaurant in restaurants:
 
-        if city and restaurant["city"].lower() != city.lower():
+        if city and (
+            restaurant["city"].lower()
+            != city.lower()
+        ):
             continue
 
-        if cuisine and cuisine.lower() not in str(
-            restaurant["cuisine"]
-        ).lower():
+        if cuisine and (
+            cuisine.lower()
+            not in str(
+                restaurant["cuisine"]
+            ).lower()
+        ):
             continue
 
         if restaurant["rating"] < min_rating:
@@ -95,7 +136,7 @@ def search_restaurants(
         results.append(safe_restaurant)
 
     results.sort(
-        key=lambda r: r["rating"],
+        key=lambda restaurant: restaurant["rating"],
         reverse=True
     )
 
@@ -105,26 +146,33 @@ def search_restaurants(
     }
 
 
-# Restaurant menu endpoint
-@app.get(
-    "/api/restaurants/{restaurant_id}/menu",
-    tags=["Commerce"]
-)
+# Restaurant menu
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
 def get_menu(restaurant_id: str):
 
     restaurant_id = restaurant_id.upper()
 
-    if restaurant_id not in restaurant_index:
+    restaurant = restaurant_index.get(
+        restaurant_id
+    )
+
+    if not restaurant:
+
         raise HTTPException(
             status_code=404,
             detail="Restaurant not found"
         )
 
-    menu = menu_index.get(restaurant_id, [])
+    menu = menu_index.get(
+        restaurant_id,
+        []
+    )
 
     return {
         "restaurant_id": restaurant_id,
-        "restaurant_name": restaurant_index[restaurant_id]["name"],
+        "restaurant_name": restaurant["name"],
+        "is_open": restaurant["is_open"],
         "count": len(menu),
-        "dishes": menu
+        "menu": menu
     }
