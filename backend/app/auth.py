@@ -1,4 +1,3 @@
-
 import hashlib
 import hmac
 import secrets
@@ -22,6 +21,16 @@ router = APIRouter(prefix="/api", tags=["Authentication"])
 security = HTTPBearer(auto_error=False)
 
 TOKEN_LIFETIME = 86400
+
+# Simulated delivery locations for evaluation
+CITY_LOCATIONS = {
+    "Hyderabad": (17.3850, 78.4867),
+    "Bengaluru": (12.9716, 77.5946),
+    "Mumbai": (19.0760, 72.8777),
+    "Delhi": (28.6139, 77.2090),
+    "Chennai": (13.0827, 80.2707),
+    "Pune": (18.5204, 73.8567)
+}
 
 
 def hash_password(password):
@@ -141,6 +150,7 @@ def signup(data: SignupRequest):
                     data.lng
                 )
             )
+
     except sqlite3.IntegrityError:
         raise HTTPException(409, "Email already registered")
 
@@ -197,6 +207,14 @@ def update_profile(
             )
         )
 
+        # Invalidate previous checkout confirmations
+        db.execute(
+            """UPDATE order_previews
+            SET used = 1
+            WHERE user_id = ?""",
+            (user["id"],)
+        )
+
     return {"message": "Profile updated successfully"}
 
 
@@ -206,18 +224,26 @@ def create_eval_token(data: EvalTokenRequest):
 
     profile = UserProfile(**data.model_dump())
 
+    lat, lng = CITY_LOCATIONS[profile.city]
+
+    address = f"Simulated delivery address, {profile.city}"
+
     with get_db() as db:
         db.execute(
             """INSERT INTO users
-            (id, name, diet, allergens, city, budget)
-            VALUES (?, ?, ?, ?, ?, ?)""",
+            (id, name, diet, allergens, city, budget,
+             address, lat, lng)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 user_id,
                 "Evaluation User",
                 profile.diet,
                 json.dumps(profile.allergens),
                 profile.city,
-                profile.budget
+                profile.budget,
+                address,
+                lat,
+                lng
             )
         )
 
