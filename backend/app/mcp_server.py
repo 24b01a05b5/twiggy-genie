@@ -1,4 +1,3 @@
-
 import math
 from contextvars import ContextVar
 from typing import Any
@@ -7,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from fastapi import HTTPException
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
 from .auth import get_current_user
@@ -98,7 +98,7 @@ def estimate_eta(restaurant, dish, user):
     )
 
 
-# TOOL 1
+# TOOL 1 - Search Restaurants
 @mcp.tool()
 def search_restaurants(
     cuisine: str = "",
@@ -190,7 +190,7 @@ def search_restaurants(
     }
 
 
-# TOOL 2
+# TOOL 2 - Get Menu
 @mcp.tool()
 def get_menu(
     restaurant_id: str,
@@ -255,7 +255,7 @@ def get_menu(
     }
 
 
-# TOOL 3
+# TOOL 3 - Add to Cart
 @mcp.tool()
 def add_to_cart(
     dish_id: str,
@@ -277,7 +277,7 @@ def add_to_cart(
     )
 
 
-# TOOL 4
+# TOOL 4 - View Cart
 @mcp.tool()
 def view_cart() -> dict[str, Any]:
     """View the authenticated user's cart and total."""
@@ -290,7 +290,7 @@ def view_cart() -> dict[str, Any]:
     )
 
 
-# TOOL 5
+# TOOL 5 - Preview Order
 @mcp.tool()
 def preview_order() -> dict[str, Any]:
     """Preview an order and obtain a temporary confirmation ID."""
@@ -303,7 +303,7 @@ def preview_order() -> dict[str, Any]:
     )
 
 
-# TOOL 6
+# TOOL 6 - Place Order
 @mcp.tool()
 def place_order(
     confirmation_id: str,
@@ -327,7 +327,7 @@ def place_order(
     )
 
 
-# TOOL 7
+# TOOL 7 - Track Order
 @mcp.tool()
 def track_order(order_id: str) -> dict[str, Any]:
     """Track the authenticated user's simulated delivery."""
@@ -341,7 +341,7 @@ def track_order(order_id: str) -> dict[str, Any]:
     )
 
 
-# TOOL 8
+# TOOL 8 - Cancel Order
 @mcp.tool()
 def cancel_order(order_id: str) -> dict[str, Any]:
     """Cancel an eligible order belonging to the current user."""
@@ -355,7 +355,7 @@ def cancel_order(order_id: str) -> dict[str, Any]:
     )
 
 
-# Bearer authentication middleware
+# Bearer Authentication Middleware
 class BearerMiddleware:
 
     def __init__(self, app):
@@ -406,11 +406,29 @@ class BearerMiddleware:
             current_token.reset(context)
 
 
-# Streamable HTTP transport
+# Secure Streamable HTTP Transport
+# Supports both local development and Render deployment.
+
 mcp_app = mcp.streamable_http_app(
     streamable_http_path="/mcp",
     stateless_http=True,
-    json_response=True
+    json_response=True,
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "127.0.0.1",
+            "127.0.0.1:*",
+            "localhost",
+            "localhost:*",
+            "twiggy-genie-w1nl.onrender.com",
+            "twiggy-genie-w1nl.onrender.com:443"
+        ],
+        allowed_origins=[
+            "http://127.0.0.1:*",
+            "http://localhost:*",
+            "https://twiggy-genie-w1nl.onrender.com"
+        ]
+    )
 )
 
 app = BearerMiddleware(mcp_app)
