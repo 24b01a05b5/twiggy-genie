@@ -7,7 +7,7 @@ import {
   Star, Plus, Minus, Trash2, Utensils,
   Zap, Menu, X, LoaderCircle,
   CheckCircle2, AlertCircle, Clock,
-  Activity, Bot
+  Activity, Bot, Mic, MicOff
 } from "lucide-react";
 
 import { motion } from "framer-motion";
@@ -212,6 +212,71 @@ function App() {
 
   const [total, setTotal] = useState(0);
   const [input, setInput] = useState("");
+  const [listening, setListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState("en-IN");
+  const [voiceError, setVoiceError] = useState("");
+  const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+    };
+  }, []);
+
+  function toggleVoice() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceError(
+        "Voice input is unavailable in this browser. Try Chrome or Edge."
+      );
+      return;
+    }
+
+    setVoiceError("");
+
+    const recognition = new SpeechRecognition();
+    recognitionRef.current = recognition;
+
+    recognition.lang = voiceLang;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => setListening(true);
+
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setInput(previous =>
+        previous ? previous + " " + transcript : transcript
+      );
+    };
+
+    recognition.onerror = () => {
+      setListening(false);
+      setVoiceError(
+        "Voice input failed. Check microphone permissions and try again."
+      );
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+      recognitionRef.current = null;
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceError("Unable to start voice input.");
+    }
+  }
   const [notice, setNotice] = useState("");
 
   const [busy, setBusy] = useState(false);
@@ -1388,6 +1453,35 @@ function App() {
                       : "What are you craving today?"
                   }
                 />
+
+                <select
+                  className="voice-language"
+                  value={voiceLang}
+                  disabled={listening}
+                  aria-label="Voice input language"
+                  onChange={e => setVoiceLang(e.target.value)}
+                >
+                  <option value="en-IN">EN</option>
+                  <option value="te-IN">TE</option>
+                  <option value="hi-IN">HI</option>
+                </select>
+
+                <button
+                  type="button"
+                  className={`voice-mic ${listening ? "listening" : ""}`}
+                  onClick={toggleVoice}
+                  disabled={thinking}
+                  aria-label={listening ? "Stop recording" : "Start voice input"}
+                  title={listening ? "Stop recording" : "Speak your order"}
+                >
+                  {listening ? <MicOff size={20} /> : <Mic size={20} />}
+                </button>
+
+                {voiceError && (
+                  <span className="voice-error" role="alert">
+                    {voiceError}
+                  </span>
+                )}
 
                 <button
                   type="submit"
