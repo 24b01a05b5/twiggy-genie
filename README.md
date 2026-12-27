@@ -189,3 +189,48 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for system design, data flow, authenticat
 AI tools were used for development guidance, code generation, debugging and documentation. The implementation must be reviewed and understood by the project author.
 
 
+
+## Final Validation and Reliability Report
+
+### Functional testing
+
+- Backend regression: 22 successful checks.
+- MCP functionality: 25 successful checks.
+- High-value order security: 5 successful checks.
+- Cart security: 6 successful checks.
+- Direct AI safety: 3 successful checks.
+- Dataset injection resistance: 6 successful checks.
+- Multi-turn conversation: verified.
+- AI high-value preview: 20 meals totaling INR 6380,
+  with additional confirmation required.
+
+### Official Dataset Evaluation
+
+| Metric | Baseline | Upgraded version |
+|---|---:|---:|
+| Intents attempted | 25 | 25 |
+| Completed responses | 25 | 13 |
+| API errors after retries | 0 | 12 |
+| Observed cart violations | 0% | 0% |
+| Average successful latency | 13.87s | 6.71s |
+| Average tool calls | 3.24 | 3.31 |
+
+Baseline provisional response-level task success: 80%.
+The upgraded version has not received a complete semantic score.
+
+The upgraded evaluation encountered Gemini HTTP 429
+RESOURCE_EXHAUSTED errors. Both evaluation reports are preserved.
+Rate-limit handling was updated to return HTTP 429.
+
+### Known Limitations
+
+- Gemini API quota limits affect availability.
+- Free hosting may introduce cold-start delays.
+- SQLite storage may reset on redeployment.
+- Chat responses are not token-streamed.
+- Evaluation covers first-turn responses and separate
+  multi-turn and order lifecycle tests.
+- Full end-to-end scoring across all 25 intents remains incomplete.
+- Monetary inference cost has not been verified.
+- Orders and delivery tracking are simulated.
+

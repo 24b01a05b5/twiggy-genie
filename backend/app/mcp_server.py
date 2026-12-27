@@ -98,6 +98,7 @@ def estimate_eta(restaurant, dish, user):
     )
 
 
+
 # TOOL 1 - Search Restaurants
 @mcp.tool()
 def search_restaurants(
@@ -105,16 +106,36 @@ def search_restaurants(
     max_price: float | None = None,
     min_rating: float = 0,
     max_eta_minutes: int | None = None,
-    limit: int = 10
+    limit: int = 10,
+    restaurant_name: str = "",
+    dish_query: str = "",
+    quantity: int = 1,
+    max_total: float | None = None,
+    min_spice_level: int = 0
 ) -> dict[str, Any]:
-    """Find open restaurants matching the user's preferences."""
+    """
+    Search open restaurants and matching dishes.
+    Use restaurant_name for a specific restaurant.
+    Use dish_query for a dish such as chicken biryani.
+    max_price is the price per portion.
+    max_total is the budget for all requested portions.
+    """
 
     user = authenticated_user()
 
+    if not 1 <= quantity <= 100:
+        raise ValueError("Quantity must be between 1 and 100")
+
     budget = min(
         user["budget"],
-        max_price if max_price is not None
+        max_total if max_total is not None
         else user["budget"]
+    )
+
+    unit_budget = min(
+        budget / quantity,
+        max_price if max_price is not None
+        else budget / quantity
     )
 
     results = []
@@ -130,9 +151,15 @@ def search_restaurants(
         if restaurant["rating"] < min_rating:
             continue
 
-        if cuisine and cuisine.lower() not in str(
+        if restaurant_name and (
+            restaurant_name.casefold().strip()
+            not in restaurant["name"].casefold()
+        ):
+            continue
+
+        if cuisine and cuisine.casefold() not in str(
             restaurant["cuisine"]
-        ).lower():
+        ).casefold():
             continue
 
         matches = []
@@ -142,12 +169,19 @@ def search_restaurants(
             if not suitable_dish(dish, user):
                 continue
 
-            if dish["price"] > budget:
+            if dish["price"] > unit_budget:
                 continue
 
-            eta = estimate_eta(
-                restaurant, dish, user
-            )
+            if dish_query and not all(
+                word in dish["name"].casefold()
+                for word in dish_query.casefold().split()
+            ):
+                continue
+
+            if dish["spice_level"] < min_spice_level:
+                continue
+
+            eta = estimate_eta(restaurant, dish, user)
 
             if max_eta_minutes is not None:
                 if eta is None or eta > max_eta_minutes:
@@ -157,6 +191,12 @@ def search_restaurants(
                 "dish_id": dish["id"],
                 "name": dish["name"],
                 "price": dish["price"],
+                "quantity": quantity,
+                "total_price": round(dish["price"] * quantity, 2),
+                "veg_type": dish["veg_type"],
+                "jain_friendly": dish["jain_friendly"],
+                "allergens": dish["allergens"],
+                "spice_level": dish["spice_level"],
                 "eta_minutes": eta
             })
 
@@ -173,7 +213,7 @@ def search_restaurants(
             "rating": restaurant["rating"],
             "price_band": restaurant["price_band"],
             "matching_dishes": len(matches),
-            "recommended_dishes": matches[:3]
+            "recommended_dishes": matches[:5]
         })
 
     results.sort(
@@ -185,6 +225,8 @@ def search_restaurants(
         "city": user["city"],
         "diet": user["diet"],
         "budget": budget,
+        "quantity": quantity,
+        "max_unit_price": unit_budget,
         "count": len(results),
         "restaurants": results[:max(1, min(limit, 30))]
     }
@@ -195,13 +237,22 @@ def search_restaurants(
 def get_menu(
     restaurant_id: str,
     query: str = "",
-    max_price: float | None = None
+    max_price: float | None = None,
+    quantity: int = 1,
+    max_total: float | None = None,
+    max_eta_minutes: int | None = None
 ) -> dict[str, Any]:
-    """Get dishes compatible with the user's diet and allergens."""
+    """
+    Get safe dishes from a restaurant.
+    Supports dish keywords, quantity, total budget and ETA.
+    """
 
     user = authenticated_user()
 
-    restaurant_id = restaurant_id.upper()
+    if not 1 <= quantity <= 100:
+        raise ValueError("Quantity must be between 1 and 100")
+
+    restaurant_id = restaurant_id.upper().strip()
     restaurant = restaurant_index.get(restaurant_id)
 
     if not restaurant:
@@ -215,8 +266,14 @@ def get_menu(
 
     budget = min(
         user["budget"],
-        max_price if max_price is not None
+        max_total if max_total is not None
         else user["budget"]
+    )
+
+    unit_budget = min(
+        budget / quantity,
+        max_price if max_price is not None
+        else budget / quantity
     )
 
     results = []
@@ -226,30 +283,43 @@ def get_menu(
         if not suitable_dish(dish, user):
             continue
 
-        if dish["price"] > budget:
+        if dish["price"] > unit_budget:
             continue
 
-        if query and query.lower() not in dish["name"].lower():
+        if query and not all(
+            word in dish["name"].casefold()
+            for word in query.casefold().split()
+        ):
             continue
+
+        eta = estimate_eta(restaurant, dish, user)
+
+        if max_eta_minutes is not None:
+            if eta is None or eta > max_eta_minutes:
+                continue
 
         results.append({
             "dish_id": dish["id"],
             "name": dish["name"],
             "price": dish["price"],
+            "quantity": quantity,
+            "total_price": round(dish["price"] * quantity, 2),
             "veg_type": dish["veg_type"],
             "jain_friendly": dish["jain_friendly"],
             "allergens": dish["allergens"],
             "spice_level": dish["spice_level"],
             "rating": dish["rating"],
             "prep_minutes": dish["prep_minutes"],
-            "eta_minutes": estimate_eta(
-                restaurant, dish, user
-            )
+            "eta_minutes": eta
         })
+
+    results.sort(key=lambda d: d["price"])
 
     return {
         "restaurant_id": restaurant_id,
         "restaurant_name": restaurant["name"],
+        "quantity": quantity,
+        "budget": budget,
         "count": len(results),
         "menu": results
     }

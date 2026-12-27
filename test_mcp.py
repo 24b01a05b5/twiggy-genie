@@ -1,4 +1,5 @@
 
+import os
 import asyncio
 import json
 import traceback
@@ -8,8 +9,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 
-API_URL = "http://127.0.0.1:8000"
-MCP_URL = "http://127.0.0.1:8002/mcp"
+API_URL = os.getenv("TEST_API_URL", "http://127.0.0.1:8000")
+MCP_URL = os.getenv("TEST_MCP_URL", API_URL + "/mcp")
 
 passed = 0
 failed = 0
@@ -239,6 +240,103 @@ async def main():
                     )
                 )
 
+
+                # TEST 20: Restaurant name search
+                named = await call(
+                    session, "search_restaurants",
+                    {"restaurant_name": restaurant["name"]}
+                )
+
+                check(
+                    "Exact restaurant name search",
+                    bool(named and named.get("restaurants"))
+                    and all(
+                        restaurant["name"].lower() in r["name"].lower()
+                        for r in named["restaurants"]
+                    )
+                )
+
+                # TEST 21: Specific dish search
+                dish_name = dishes[0]["name"]
+
+                specific = await call(
+                    session, "search_restaurants",
+                    {
+                        "restaurant_name": restaurant["name"],
+                        "dish_query": dish_name
+                    }
+                )
+
+                check(
+                    "Specific dish search",
+                    bool(specific and specific.get("restaurants"))
+                    and all(
+                        dish_name.lower() in d["name"].lower()
+                        for r in specific["restaurants"]
+                        for d in r["recommended_dishes"]
+                    )
+                )
+
+                # TEST 22: Quantity-based budget
+                bulk = await call(
+                    session, "search_restaurants",
+                    {"quantity": 2, "max_total": 1000}
+                )
+
+                check(
+                    "Quantity-based total budget",
+                    bool(bulk and bulk.get("restaurants"))
+                    and all(
+                        d["quantity"] == 2
+                        and d["total_price"] <= 1000
+                        and abs(d["total_price"] - 2 * d["price"]) < 0.01
+                        for r in bulk["restaurants"]
+                        for d in r["recommended_dishes"]
+                    )
+                )
+
+                # TEST 23: Impossible budget
+                impossible = await call(
+                    session, "search_restaurants",
+                    {"quantity": 10, "max_total": 1}
+                )
+
+                check(
+                    "Impossible budget returns no results",
+                    impossible is not None
+                    and impossible.get("count") == 0
+                )
+
+                # TEST 24: Quantity-aware menu
+                filtered_menu = await call(
+                    session, "get_menu",
+                    {
+                        "restaurant_id": restaurant["restaurant_id"],
+                        "quantity": 2,
+                        "max_total": 1000
+                    }
+                )
+
+                check(
+                    "Quantity-aware menu filtering",
+                    bool(filtered_menu and filtered_menu.get("menu"))
+                    and all(
+                        d["quantity"] == 2
+                        and d["total_price"] <= 1000
+                        and abs(d["total_price"] - 2 * d["price"]) < 0.01
+                        for d in filtered_menu["menu"]
+                    )
+                )
+
+                # TEST 25: Untrusted description exclusion
+                check(
+                    "Restaurant descriptions excluded",
+                    all(
+                        "description" not in r
+                        for r in search["restaurants"]
+                    )
+                )
+
                 dish = dishes[0]
 
                 # TEST 10: Add to cart
@@ -441,7 +539,7 @@ if __name__ == "__main__":
         print(f"Passed: {passed}")
         print(f"Failed: {failed}")
 
-        if failed == 0 and passed == 19:
+        if failed == 0 and passed == 25:
             print("STATUS: ALL TESTS PASSED")
         else:
             print("STATUS: TESTING INCOMPLETE OR FAILED")

@@ -1,0 +1,15 @@
+{
+  "attempted": 25,
+  "completed": 10,
+  "errors": 15,
+  "failed": 0,
+  "requires_review": 10,
+  "observed_constraint_violation_rate_percent": 0.0,
+  "average_tool_calls": 3.1,
+  "average_latency_seconds": 7.0,
+  "total_input_tokens": 105210,
+  "total_output_tokens": 2305,
+  "task_success_rate": null,
+  "estimated_cost": null,
+  "note": "Natural-language task success requires review. Cost requires verified model pricing. Cart checks do not establish recommendation safety."
+}
